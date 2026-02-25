@@ -35,11 +35,12 @@ public class Function
         var response = new GreetingResponse
         {
             StatusCode = 200,
-            Message = $"Hello {upperName}"
+            Message = $"Welecome {upperName}!"
         };
         
         // Log response
         context.Logger.LogInformation($"Returning greeting: {response.Message}");
+        context.Logger.LogInformation($"Name was converted from '{name}' to '{upperName}'");
         context.Logger.LogInformation("=== Greeting Lambda Invocation Completed ===");
         
         return response;

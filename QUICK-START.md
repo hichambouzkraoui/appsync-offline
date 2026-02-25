@@ -22,9 +22,24 @@ This will build:
 
 ## 3. Start the Simulator
 
+### Option A: Development Mode (Recommended)
+
+```bash
+npm run dev
+```
+
+This will:
+- Build all .NET Lambdas automatically
+- Start the simulator
+- Watch for changes and auto-reload
+
+### Option B: Production Mode
+
 ```bash
 npm start
 ```
+
+This starts the simulator without watching for changes.
 
 You should see:
 

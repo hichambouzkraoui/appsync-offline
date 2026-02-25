@@ -8,6 +8,8 @@
     "start:debug": "DEBUG=true node index.js",
     "start:inspect": "node --inspect index.js",
     "start:inspect-brk": "node --inspect-brk index.js",
+    "dev": "node watch.js",
+    "dev:debug": "DEBUG=true node watch.js",
     "build:dotnet": "dotnet build lambdas/hello-dotnet/HelloDotNet.csproj",
     "build:greeting": "dotnet build lambdas/greeting-dotnet/GreetingLambda.csproj",
     "build:all": "npm run build:dotnet && npm run build:greeting",

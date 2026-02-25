@@ -20,6 +20,12 @@ npm run build:all  # ⚠️ IMPORTANT: Build .NET Lambdas first!
 npm start
 ```
 
+**For Development (with auto-reload):**
+```bash
+npm install
+npm run dev  # Builds, starts, and watches for changes
+```
+
 ## Prerequisites
 
 - Node.js 18+
@@ -103,9 +109,25 @@ You can test both Lambdas independently before running the simulator:
 
 ## Run the Simulator
 
+### Production Mode
+
 ```bash
 npm start
 ```
+
+### Development Mode (with auto-reload)
+
+```bash
+npm run dev
+```
+
+This will:
+1. Build all .NET Lambdas automatically
+2. Start the simulator
+3. Watch for file changes
+4. Auto-rebuild and reload when you edit Lambda files
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for more details on watch mode.
 
 This will:
 1. Initialize the AppSync simulator
@@ -228,6 +250,8 @@ See [CONFIGURATION.md](CONFIGURATION.md) for detailed instructions.
 
 ## References
 
+- [Quick Start Guide](QUICK-START.md) - Get running in 3 steps
+- [Development Guide](DEVELOPMENT.md) - Watch mode and development workflows
 - [Configuration Guide](CONFIGURATION.md) - How to add and configure Lambda functions
 - [Lambda Functions Documentation](LAMBDAS.md) - Detailed information about all Lambda functions
 - [Debugging Guide](DEBUGGING.md) - Comprehensive guide for debugging the simulator and Lambda functions
