@@ -1,0 +1,21 @@
+{
+  "name": "appsync-simulator-lambdas",
+  "version": "1.0.0",
+  "description": "AppSync simulator with .NET and JavaScript Lambda datasources",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "start:debug": "DEBUG=true node index.js",
+    "start:inspect": "node --inspect index.js",
+    "start:inspect-brk": "node --inspect-brk index.js",
+    "build:dotnet": "dotnet build lambdas/hello-dotnet/HelloDotNet.csproj",
+    "build:greeting": "dotnet build lambdas/greeting-dotnet/GreetingLambda.csproj",
+    "build:all": "npm run build:dotnet && npm run build:greeting",
+    "test:js-lambda": "node lambdas/hello-js/test-handler.js",
+    "test:dotnet-lambda": "dotnet-lambda-test-tool-8.0 --path lambdas/hello-dotnet",
+    "test:greeting-lambda": "dotnet-lambda-test-tool-8.0 --path lambdas/greeting-dotnet"
+  },
+  "dependencies": {
+    "amplify-appsync-simulator": "^2.4.1"
+  }
+}

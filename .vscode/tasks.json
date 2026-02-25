@@ -1,0 +1,64 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build-dotnet-lambda",
+      "command": "dotnet",
+      "type": "process",
+      "args": [
+        "build",
+        "${workspaceFolder}/lambdas/hello-dotnet/HelloDotNet.csproj",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary"
+      ],
+      "problemMatcher": "$msCompile",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "build-greeting-lambda",
+      "command": "dotnet",
+      "type": "process",
+      "args": [
+        "build",
+        "${workspaceFolder}/lambdas/greeting-dotnet/GreetingLambda.csproj",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary"
+      ],
+      "problemMatcher": "$msCompile",
+      "group": "build"
+    },
+    {
+      "label": "build-all-lambdas",
+      "dependsOn": ["build-dotnet-lambda", "build-greeting-lambda"],
+      "problemMatcher": [],
+      "group": "build"
+    },
+    {
+      "label": "watch-dotnet-lambda",
+      "command": "dotnet",
+      "type": "process",
+      "args": [
+        "watch",
+        "build",
+        "${workspaceFolder}/lambdas/hello-dotnet/HelloDotNet.csproj"
+      ],
+      "problemMatcher": "$msCompile",
+      "isBackground": true
+    },
+    {
+      "label": "watch-greeting-lambda",
+      "command": "dotnet",
+      "type": "process",
+      "args": [
+        "watch",
+        "build",
+        "${workspaceFolder}/lambdas/greeting-dotnet/GreetingLambda.csproj"
+      ],
+      "problemMatcher": "$msCompile",
+      "isBackground": true
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "lambdas": [
+    {
+      "name": "HelloJSLambda",
+      "type": "javascript",
+      "handler": "./lambdas/hello-js/index.js",
+      "handlerFunction": "handler",
+      "description": "Simple JavaScript Lambda that returns a hello message"
+    },
+    {
+      "name": "HelloDotNetLambda",
+      "type": "dotnet",
+      "projectPath": "./lambdas/hello-dotnet",
+      "description": ".NET Lambda that returns a hello message"
+    },
+    {
+      "name": "GreetingDotNetLambda",
+      "type": "dotnet",
+      "projectPath": "./lambdas/greeting-dotnet",
+      "description": ".NET Lambda that greets a person by name in uppercase"
+    }
+  ],
+  "resolvers": [
+    {
+      "typeName": "Query",
+      "fieldName": "helloJS",
+      "dataSourceName": "HelloJSLambda",
+      "requestMapping": {
+        "version": "2017-02-28",
+        "operation": "Invoke",
+        "payloadType": "context"
+      },
+      "responseMapping": {
+        "path": "result.body"
+      }
+    },
+    {
+      "typeName": "Query",
+      "fieldName": "helloDotNet",
+      "dataSourceName": "HelloDotNetLambda",
+      "requestMapping": {
+        "version": "2017-02-28",
+        "operation": "Invoke",
+        "payloadType": "context"
+      },
+      "responseMapping": {
+        "path": "result.Body"
+      }
+    },
+    {
+      "typeName": "Query",
+      "fieldName": "greetPerson",
+      "dataSourceName": "GreetingDotNetLambda",
+      "requestMapping": {
+        "version": "2017-02-28",
+        "operation": "Invoke",
+        "payloadType": "custom",
+        "payload": {
+          "Name": "$context.arguments.name"
+        }
+      },
+      "responseMapping": {
+        "path": "result.Message"
+      }
+    }
+  ]
+}

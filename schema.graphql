@@ -1,0 +1,9 @@
+type Query {
+  helloJS: String
+  helloDotNet: String
+  greetPerson(name: String!): String
+}
+
+schema {
+  query: Query
+}

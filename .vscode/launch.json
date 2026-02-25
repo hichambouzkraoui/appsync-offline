@@ -1,0 +1,96 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Debug AppSync Simulator",
+      "skipFiles": ["<node_internals>/**"],
+      "program": "${workspaceFolder}/index.js",
+      "console": "integratedTerminal",
+      "env": {
+        "NODE_ENV": "development",
+        "DEBUG": "true"
+      }
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Debug JavaScript Lambda",
+      "skipFiles": ["<node_internals>/**"],
+      "program": "${workspaceFolder}/lambdas/hello-js/test-handler.js",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Debug .NET Lambda",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-dotnet-lambda",
+      "program": "/usr/local/share/dotnet/dotnet",
+      "args": [
+        "${workspaceFolder}/lambdas/hello-dotnet/bin/Debug/net8.0/HelloDotNet.dll"
+      ],
+      "cwd": "${workspaceFolder}/lambdas/hello-dotnet",
+      "console": "internalConsole",
+      "stopAtEntry": false,
+      "env": {
+        "LAMBDA_TASK_ROOT": "${workspaceFolder}/lambdas/hello-dotnet/bin/Debug/net8.0"
+      }
+    },
+    {
+      "name": "Debug .NET Lambda with Test Tool",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-dotnet-lambda",
+      "program": "${env:HOME}/.dotnet/tools/dotnet-lambda-test-tool-8.0",
+      "args": [
+        "--path",
+        "${workspaceFolder}/lambdas/hello-dotnet"
+      ],
+      "cwd": "${workspaceFolder}/lambdas/hello-dotnet",
+      "console": "internalConsole",
+      "stopAtEntry": false,
+      "env": {
+        "AWS_PROFILE": "default",
+        "AWS_REGION": "us-east-1"
+      }
+    },
+    {
+      "name": "Debug Greeting Lambda with Test Tool",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-greeting-lambda",
+      "program": "${env:HOME}/.dotnet/tools/dotnet-lambda-test-tool-8.0",
+      "args": [
+        "--path",
+        "${workspaceFolder}/lambdas/greeting-dotnet"
+      ],
+      "cwd": "${workspaceFolder}/lambdas/greeting-dotnet",
+      "console": "internalConsole",
+      "stopAtEntry": false,
+      "env": {
+        "AWS_PROFILE": "default",
+        "AWS_REGION": "us-east-1"
+      }
+    },
+    {
+      "type": "node",
+      "request": "attach",
+      "name": "Attach to AppSync Simulator",
+      "port": 9229,
+      "restart": true,
+      "skipFiles": ["<node_internals>/**"]
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Debug Full Stack",
+      "configurations": ["Debug AppSync Simulator"],
+      "presentation": {
+        "hidden": false,
+        "group": "1_debug",
+        "order": 1
+      }
+    }
+  ]
+}

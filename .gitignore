@@ -1,0 +1,8 @@
+node_modules/
+bin/
+obj/
+*.dll
+*.pdb
+package-lock.json
+.temp-event.json
+test-event.json
