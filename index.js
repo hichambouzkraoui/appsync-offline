@@ -16,6 +16,62 @@ function debug(...args) {
 const lambdaConfig = JSON.parse(readFileSync(join(__dirname, 'lambdas-config.json'), 'utf8'));
 
 /**
+ * Load a mapping function from a file path
+ */
+function loadMappingFunction(mappingPath) {
+  if (!mappingPath) {
+    return null;
+  }
+  
+  try {
+    const fullPath = join(__dirname, mappingPath);
+    const mappingFunction = require(fullPath);
+    
+    if (typeof mappingFunction !== 'function') {
+      throw new Error(`Mapping file ${mappingPath} must export a function`);
+    }
+    
+    debug(`Loaded mapping function from ${mappingPath}`);
+    return mappingFunction;
+  } catch (error) {
+    console.error(`Error loading mapping function from ${mappingPath}:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Execute a JavaScript mapping function
+ */
+function executeMapping(mappingFunction, input) {
+  try {
+    if (!mappingFunction) {
+      return input;
+    }
+    
+    return mappingFunction(input);
+  } catch (error) {
+    console.error('Error executing mapping function:', error);
+    console.error('Input:', input);
+    throw error;
+  }
+}
+
+/**
+ * Merge global and lambda-specific environment variables
+ */
+function mergeEnvironmentVariables(config) {
+  const globalEnv = lambdaConfig.environment || {};
+  const lambdaEnv = config.environment || {};
+  
+  // Lambda-specific variables override global ones
+  return {
+    ...process.env,
+    ...globalEnv,
+    ...lambdaEnv
+  };
+}
+
+/**
  * Create a JavaScript Lambda handler
  */
 function createJavaScriptHandler(config) {
@@ -26,87 +82,111 @@ function createJavaScriptHandler(config) {
     debug(`Invoking JavaScript Lambda: ${config.name}`);
     debug('Event:', JSON.stringify(event, null, 2));
     
-    const result = await handlerFunction(event);
+    // Set environment variables for this Lambda
+    const originalEnv = { ...process.env };
+    const mergedEnv = mergeEnvironmentVariables(config);
+    Object.assign(process.env, mergedEnv);
     
-    debug(`JavaScript Lambda ${config.name} result:`, result);
-    return result;
+    try {
+      const result = await handlerFunction(event);
+      debug(`JavaScript Lambda ${config.name} result:`, result);
+      return result;
+    } finally {
+      // Restore original environment
+      process.env = originalEnv;
+    }
   };
 }
 
 /**
- * Create a .NET Lambda handler using AWS Lambda Test Tool
+ * Create a .NET Lambda handler that spawns dotnet-lambda-test-tool-8.0 for each invocation
  */
 function createDotNetHandler(config) {
   return async (event) => {
-    debug(`Invoking .NET Lambda: ${config.name}`);
-    debug('Event:', JSON.stringify(event, null, 2));
-    
     return new Promise((resolve, reject) => {
+      debug(`Invoking .NET Lambda: ${config.name}`);
+      debug('Event:', JSON.stringify(event, null, 2));
+      
       const projectPath = join(__dirname, config.projectPath);
-      const eventJson = JSON.stringify(event);
+      const payload = JSON.stringify(event);
       
-      debug('Project path:', projectPath);
-      debug('Event JSON:', eventJson);
+      // Merge global and lambda-specific environment variables
+      const mergedEnv = mergeEnvironmentVariables(config);
       
-      // Invoke using AWS Lambda Test Tool
-      const lambdaTest = spawn('dotnet-lambda-test-tool-8.0', [
+      // Invoke Lambda Test Tool with --no-ui and --payload for one-time execution
+      const args = [
         '--no-ui',
-        '--path', projectPath,
-        '--payload', eventJson,
-        '--pause-exit', 'false'
-      ]);
+        '--payload', payload
+      ];
+      
+      debug(`Executing: dotnet-lambda-test-tool-8.0 ${args.join(' ')}`);
+      
+      const lambdaTest = spawn('dotnet-lambda-test-tool-8.0', args, {
+        cwd: projectPath,
+        env: mergedEnv,
+        stdio: ['pipe', 'pipe', 'pipe']
+      });
       
       let stdout = '';
       let stderr = '';
+      let resultFound = false;
       
       lambdaTest.stdout.on('data', (data) => {
         const output = data.toString();
         stdout += output;
+        
         if (DEBUG) {
-          process.stderr.write(`[${config.name} stdout] ${output}`);
+          process.stdout.write(`[${config.name}] ${output}`);
+        }
+        
+        // Look for the response in the output
+        // Lambda Test Tool outputs: Response:\n{json}
+        const responseMatch = output.match(/Response:\s*(\{[\s\S]*\})/);
+        if (responseMatch && !resultFound) {
+          resultFound = true;
+          try {
+            const result = JSON.parse(responseMatch[1]);
+            debug(`${config.name} result:`, result);
+            resolve(result);
+          } catch (e) {
+            debug(`Failed to parse response: ${responseMatch[1]}`);
+            resolve(responseMatch[1]);
+          }
         }
       });
       
       lambdaTest.stderr.on('data', (data) => {
-        const output = data.toString();
-        stderr += output;
+        stderr += data.toString();
         if (DEBUG) {
-          process.stderr.write(`[${config.name} stderr] ${output}`);
+          process.stderr.write(`[${config.name} ERROR] ${data.toString()}`);
         }
       });
       
       lambdaTest.on('close', (code) => {
-        debug(`${config.name} Test Tool exited with code:`, code);
+        debug(`${config.name} Lambda Test Tool process exited with code: ${code}`);
         
-        if (code !== 0) {
-          // Check for common errors
-          if (stdout.includes('Could not find a part of the path') || stdout.includes('bin/Debug/net8.0')) {
-            console.error(`\n❌ ${config.name} has not been built!`);
-            console.error(`   Run: npm run build:all`);
-            console.error(`   Or: dotnet build ${config.projectPath}\n`);
+        if (!resultFound) {
+          if (code === 0) {
+            // Try to extract result from stdout
+            const responseMatch = stdout.match(/Response:\s*(\{[\s\S]*\})/);
+            if (responseMatch) {
+              try {
+                const result = JSON.parse(responseMatch[1]);
+                resolve(result);
+              } catch (e) {
+                reject(new Error(`Failed to parse Lambda response: ${responseMatch[1]}`));
+              }
+            } else {
+              reject(new Error(`No response found in Lambda output. Exit code: ${code}`));
+            }
           } else {
-            console.error(`${config.name} Test Tool stderr:`, stderr);
+            reject(new Error(`Lambda execution failed with exit code ${code}. stderr: ${stderr}`));
           }
-          reject(new Error(`Lambda Test Tool exited with code ${code}`));
-          return;
         }
-        
-        try {
-          // Extract the response from the Lambda Test Tool output
-          const responseMatch = stdout.match(/Response:\s*(\{.*\})/s);
-          if (responseMatch) {
-            const result = JSON.parse(responseMatch[1]);
-            debug(`${config.name} result:`, result);
-            resolve(result);
-          } else {
-            console.error('Could not find Response in output:', stdout);
-            reject(new Error('Failed to parse Lambda Test Tool output'));
-          }
-        } catch (error) {
-          console.error(`${config.name} Test Tool stdout:`, stdout);
-          console.error(`${config.name} Test Tool stderr:`, stderr);
-          reject(error);
-        }
+      });
+      
+      lambdaTest.on('error', (error) => {
+        reject(new Error(`Failed to spawn Lambda Test Tool: ${error.message}`));
       });
     });
   };
@@ -115,9 +195,10 @@ function createDotNetHandler(config) {
 /**
  * Create Lambda handlers based on configuration
  */
-function createLambdaHandlers() {
+async function createLambdaHandlers() {
   const handlers = {};
   
+  // Create handlers for all Lambdas
   for (const lambda of lambdaConfig.lambdas) {
     debug(`Creating handler for ${lambda.name} (${lambda.type})`);
     
@@ -137,85 +218,125 @@ function createLambdaHandlers() {
  * Create AppSync datasources from Lambda handlers
  */
 function createDataSources(handlers) {
-  return lambdaConfig.lambdas.map(lambda => ({
-    type: 'AWS_LAMBDA',
-    name: lambda.name,
-    invoke: handlers[lambda.name]
-  }));
-}
-
-/**
- * Generate VTL mapping template for request
- */
-function generateRequestMappingTemplate(mapping) {
-  if (mapping.payloadType === 'context') {
-    return `{
-      "version": "${mapping.version}",
-      "operation": "${mapping.operation}",
-      "payload": $util.toJson($context)
-    }`;
-  } else if (mapping.payloadType === 'custom') {
-    // Build custom payload
-    const payloadEntries = Object.entries(mapping.payload).map(([key, value]) => {
-      // Check if value is a VTL expression (starts with $)
-      if (value.startsWith('$')) {
-        return `"${key}": $util.toJson(${value})`;
-      } else {
-        return `"${key}": "${value}"`;
-      }
-    });
+  // Load default mapping functions
+  const defaultRequestFn = lambdaConfig.defaultRequestMapping 
+    ? loadMappingFunction(lambdaConfig.defaultRequestMapping) 
+    : null;
+  const defaultResponseFn = lambdaConfig.defaultResponseMapping 
+    ? loadMappingFunction(lambdaConfig.defaultResponseMapping) 
+    : null;
+  
+  return lambdaConfig.lambdas.map(lambda => {
+    const originalHandler = handlers[lambda.name];
     
-    return `{
-      "version": "${mapping.version}",
-      "operation": "${mapping.operation}",
-      "payload": {
-        ${payloadEntries.join(',\n        ')}
-      }
-    }`;
-  }
-  
-  return `{
-    "version": "${mapping.version}",
-    "operation": "${mapping.operation}"
-  }`;
-}
-
-/**
- * Generate VTL mapping template for response
- */
-function generateResponseMappingTemplate(mapping) {
-  if (mapping.path) {
-    // Navigate the path (e.g., "result.Body" becomes "$context.result.Body")
-    const fullPath = `$context.${mapping.path}`;
-    return `$util.toJson(${fullPath})`;
-  }
-  
-  return `$util.toJson($context.result)`;
+    // Find resolver for this lambda to get mappings
+    const resolver = lambdaConfig.resolvers.find(r => r.dataSourceName === lambda.name);
+    
+    if (!resolver) {
+      return {
+        type: 'AWS_LAMBDA',
+        name: lambda.name,
+        invoke: originalHandler
+      };
+    }
+    
+    // Load mapping functions (use resolver-specific or defaults)
+    const requestFn = resolver.requestMapping 
+      ? loadMappingFunction(resolver.requestMapping) 
+      : defaultRequestFn;
+    const responseFn = resolver.responseMapping 
+      ? loadMappingFunction(resolver.responseMapping) 
+      : defaultResponseFn;
+    
+    debug(`Mappings for ${lambda.name}:`);
+    debug(`  Request: ${resolver.requestMapping || lambdaConfig.defaultRequestMapping || 'none'}`);
+    debug(`  Response: ${resolver.responseMapping || lambdaConfig.defaultResponseMapping || 'none'}`);
+    
+    // Wrap handler with mapping functions
+    const wrappedHandler = async (event) => {
+      debug(`Executing request mapping for ${lambda.name}`);
+      
+      // Apply request mapping
+      const mappedEvent = requestFn ? executeMapping(requestFn, event) : event;
+      
+      debug(`Mapped event:`, mappedEvent);
+      
+      // Invoke original handler
+      const result = await originalHandler(mappedEvent);
+      
+      debug(`Lambda result:`, result);
+      
+      // Apply response mapping
+      const mappedResult = responseFn ? executeMapping(responseFn, result) : result;
+      
+      debug(`Mapped result:`, mappedResult);
+      
+      return mappedResult;
+    };
+    
+    return {
+      type: 'AWS_LAMBDA',
+      name: lambda.name,
+      invoke: wrappedHandler
+    };
+  });
 }
 
 /**
  * Create AppSync resolvers from configuration
  */
 function createResolvers() {
-  return lambdaConfig.resolvers.map(resolver => ({
-    kind: 'UNIT',
-    typeName: resolver.typeName,
-    fieldName: resolver.fieldName,
-    dataSourceName: resolver.dataSourceName,
-    requestMappingTemplate: generateRequestMappingTemplate(resolver.requestMapping),
-    responseMappingTemplate: generateResponseMappingTemplate(resolver.responseMapping)
-  }));
+  return lambdaConfig.resolvers.map(resolver => {
+    debug(`Creating resolver for ${resolver.fieldName}`);
+    
+    // Simple pass-through template since mappings are handled in datasource
+    const requestTemplate = `{
+      "version": "2017-02-28",
+      "operation": "Invoke",
+      "payload": $util.toJson($context)
+    }`;
+    
+    const responseTemplate = `$util.toJson($context.result)`;
+    
+    return {
+      kind: 'UNIT',
+      typeName: resolver.typeName,
+      fieldName: resolver.fieldName,
+      dataSourceName: resolver.dataSourceName,
+      requestMappingTemplate: requestTemplate,
+      responseMappingTemplate: responseTemplate
+    };
+  });
 }
 
 async function startSimulator() {
   debug('Starting AppSync Simulator...');
   
+  // Log global environment variables
+  if (lambdaConfig.environment && Object.keys(lambdaConfig.environment).length > 0) {
+    console.log('\n🌍 Global Environment Variables:');
+    Object.entries(lambdaConfig.environment).forEach(([key, value]) => {
+      console.log(`   ${key}=${value}`);
+    });
+  }
+  
+  // Log default mappings
+  if (lambdaConfig.defaultRequestMapping || lambdaConfig.defaultResponseMapping) {
+    console.log('\n⚙️  Default Mappings:');
+    if (lambdaConfig.defaultRequestMapping) {
+      console.log(`   Request: ${lambdaConfig.defaultRequestMapping}`);
+    }
+    if (lambdaConfig.defaultResponseMapping) {
+      console.log(`   Response: ${lambdaConfig.defaultResponseMapping}`);
+    }
+  }
+  
   const schema = readFileSync(join(__dirname, 'schema.graphql'), 'utf8');
   debug('Loaded GraphQL schema');
   
-  // Create Lambda handlers
+  // Create Lambda handlers (starts .NET servers)
   debug('Creating Lambda handlers from configuration...');
-  const handlers = createLambdaHandlers();
+  const handlers = await createLambdaHandlers();
   debug(`Created ${Object.keys(handlers).length} Lambda handlers`);
   
   // Create datasources and resolvers
@@ -272,6 +393,17 @@ async function startSimulator() {
   
   debug('Simulator ready and listening');
 }
+
+// Handle graceful shutdown
+process.on('SIGINT', () => {
+  console.log('\n\n🛑 Shutting down server...');
+  process.exit(0);
+});
+
+process.on('SIGTERM', () => {
+  console.log('\n\n🛑 Shutting down server...');
+  process.exit(0);
+});
 
 startSimulator().catch((error) => {
   console.error('Failed to start simulator:', error);

@@ -1,23 +1,47 @@
 {
+  "environment": {
+    "AWS_REGION": "us-east-1",
+    "ENVIRONMENT": "development",
+    "LOG_LEVEL": "info"
+  },
+  "defaultRequestMapping": "./mappings/default-request.js",
+  "defaultResponseMapping": "./mappings/default-response.js",
   "lambdas": [
     {
       "name": "HelloJSLambda",
       "type": "javascript",
       "handler": "./lambdas/hello-js/index.js",
       "handlerFunction": "handler",
-      "description": "Simple JavaScript Lambda that returns a hello message"
+      "description": "Simple JavaScript Lambda that returns a hello message",
+      "environment": {
+        "LAMBDA_NAME": "HelloJSLambda"
+      }
     },
     {
       "name": "HelloDotNetLambda",
       "type": "dotnet",
       "projectPath": "./lambdas/hello-dotnet",
-      "description": ".NET Lambda that returns a hello message"
+      "port": 5100,
+      "functionHandler": "HelloDotNet::HelloDotNet.Function::FunctionHandler",
+      "showWindow": false,
+      "description": ".NET Lambda that returns a hello message",
+      "environment": {
+        "LAMBDA_NAME": "HelloDotNetLambda",
+        "CUSTOM_SETTING": "value1"
+      }
     },
     {
       "name": "GreetingDotNetLambda",
       "type": "dotnet",
       "projectPath": "./lambdas/greeting-dotnet",
-      "description": ".NET Lambda that greets a person by name in uppercase"
+      "port": 5101,
+      "functionHandler": "GreetingLambda::GreetingLambda.Function::FunctionHandler",
+      "showWindow": false,
+      "description": ".NET Lambda that greets a person by name in uppercase",
+      "environment": {
+        "LAMBDA_NAME": "GreetingDotNetLambda",
+        "GREETING_PREFIX": "Welcome"
+      }
     }
   ],
   "resolvers": [
@@ -25,43 +49,20 @@
       "typeName": "Query",
       "fieldName": "helloJS",
       "dataSourceName": "HelloJSLambda",
-      "requestMapping": {
-        "version": "2017-02-28",
-        "operation": "Invoke",
-        "payloadType": "context"
-      },
-      "responseMapping": {
-        "path": "result.body"
-      }
+      "responseMapping": "./mappings/js-response.js"
     },
     {
       "typeName": "Query",
       "fieldName": "helloDotNet",
       "dataSourceName": "HelloDotNetLambda",
-      "requestMapping": {
-        "version": "2017-02-28",
-        "operation": "Invoke",
-        "payloadType": "context"
-      },
-      "responseMapping": {
-        "path": "result.Body"
-      }
+      "responseMapping": "./mappings/dotnet-response.js"
     },
     {
       "typeName": "Query",
       "fieldName": "greetPerson",
       "dataSourceName": "GreetingDotNetLambda",
-      "requestMapping": {
-        "version": "2017-02-28",
-        "operation": "Invoke",
-        "payloadType": "custom",
-        "payload": {
-          "Name": "$context.arguments.name"
-        }
-      },
-      "responseMapping": {
-        "path": "result.Message"
-      }
+      "requestMapping": "./mappings/greeting-request.js",
+      "responseMapping": "./mappings/greeting-response.js"
     }
   ]
 }
