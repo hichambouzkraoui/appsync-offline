@@ -13,9 +13,6 @@ public class Function
         context.Logger.LogInformation("=== Lambda Invocation Started ===");
         context.Logger.LogInformation($"Request ID: {context.AwsRequestId}");
         context.Logger.LogInformation($"Function Name: {context.FunctionName}");
-        context.Logger.LogInformation($"Function Version: {context.FunctionVersion}");
-        context.Logger.LogInformation($"Memory Limit: {context.MemoryLimitInMB} MB");
-        context.Logger.LogInformation($"Remaining Time: {context.RemainingTime.TotalSeconds:F2} seconds");
         
         // Log input
         var inputJson = JsonSerializer.Serialize(input, new JsonSerializerOptions 

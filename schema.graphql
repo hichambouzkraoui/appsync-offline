@@ -3,7 +3,3 @@ type Query {
   helloDotNet: String
   greetPerson(name: String!): String
 }
-
-schema {
-  query: Query
-}

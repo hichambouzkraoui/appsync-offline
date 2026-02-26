@@ -14,10 +14,10 @@
     "build:greeting": "dotnet build lambdas/greeting-dotnet/GreetingLambda.csproj",
     "build:all": "npm run build:dotnet && npm run build:greeting",
     "test:js-lambda": "node lambdas/hello-js/test-handler.js",
-    "test:dotnet-lambda": "dotnet-lambda-test-tool-8.0 --path lambdas/hello-dotnet",
-    "test:greeting-lambda": "dotnet-lambda-test-tool-8.0 --path lambdas/greeting-dotnet"
+    "test:queries": "./test-apollo-queries.sh"
   },
   "dependencies": {
-    "amplify-appsync-simulator": "^2.4.1"
+    "@apollo/server": "^4.10.0",
+    "graphql": "^16.8.1"
   }
 }

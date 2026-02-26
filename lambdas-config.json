@@ -11,13 +11,15 @@
       "name": "HelloDotNetLambda",
       "type": "dotnet",
       "projectPath": "./lambdas/hello-dotnet",
-      "description": ".NET Lambda that returns a hello message"
+      "port": 5000,
+      "description": ".NET Lambda wrapped in Hot Chocolate server"
     },
     {
       "name": "GreetingDotNetLambda",
       "type": "dotnet",
       "projectPath": "./lambdas/greeting-dotnet",
-      "description": ".NET Lambda that greets a person by name in uppercase"
+      "port": 5001,
+      "description": ".NET Lambda wrapped in Hot Chocolate server"
     }
   ],
   "resolvers": [
