@@ -16,42 +16,63 @@ function debug(...args) {
 const lambdaConfig = JSON.parse(readFileSync(join(__dirname, 'lambdas-config.json'), 'utf8'));
 
 /**
- * Load a mapping function from a file path
+ * Load a JavaScript mapping module from a file path
  */
-function loadMappingFunction(mappingPath) {
+function loadJavaScriptMapping(mappingPath) {
   if (!mappingPath) {
     return null;
   }
   
   try {
     const fullPath = join(__dirname, mappingPath);
-    const mappingFunction = require(fullPath);
+    const mappingModule = require(fullPath);
     
-    if (typeof mappingFunction !== 'function') {
-      throw new Error(`Mapping file ${mappingPath} must export a function`);
+    // Check if it's the request/response pattern
+    if (mappingModule.request && mappingModule.response) {
+      debug(`Loaded JS mapping from ${mappingPath}`);
+      return mappingModule;
     }
     
-    debug(`Loaded mapping function from ${mappingPath}`);
-    return mappingFunction;
+    throw new Error(`JS mapping file ${mappingPath} must export { request, response }`);
   } catch (error) {
-    console.error(`Error loading mapping function from ${mappingPath}:`, error);
+    console.error(`Error loading JS mapping from ${mappingPath}:`, error);
     throw error;
   }
 }
 
 /**
- * Execute a JavaScript mapping function
+ * Execute JavaScript request interceptor
  */
-function executeMapping(mappingFunction, input) {
+function executeJSRequestInterceptor(mappingModule, payload) {
   try {
-    if (!mappingFunction) {
-      return input;
+    if (!mappingModule) {
+      return payload;
     }
     
-    return mappingFunction(input);
+    const ctx = { ...payload, result: null };
+    const lambdaRequest = mappingModule.request(ctx);
+    return lambdaRequest.payload || lambdaRequest;
   } catch (error) {
-    console.error('Error executing mapping function:', error);
-    console.error('Input:', input);
+    console.error('Error executing JS request interceptor:', error);
+    console.error('Payload:', payload);
+    throw error;
+  }
+}
+
+/**
+ * Execute JavaScript response interceptor
+ */
+function executeJSResponseInterceptor(mappingModule, result, originalPayload) {
+  try {
+    if (!mappingModule) {
+      return result;
+    }
+    
+    const ctx = { ...originalPayload, result };
+    return mappingModule.response(ctx);
+  } catch (error) {
+    console.error('Error executing JS response interceptor:', error);
+    console.error('Result:', result);
     throw error;
   }
 }
@@ -119,6 +140,11 @@ function createDotNetHandler(config) {
         '--payload', payload
       ];
       
+      // Add function handler if specified
+      if (config.functionHandler) {
+        args.push('--function-handler', config.functionHandler);
+      }
+      
       debug(`Executing: dotnet-lambda-test-tool-8.0 ${args.join(' ')}`);
       
       const lambdaTest = spawn('dotnet-lambda-test-tool-8.0', args, {
@@ -147,9 +173,15 @@ function createDotNetHandler(config) {
           try {
             const result = JSON.parse(responseMatch[1]);
             debug(`${config.name} result:`, result);
+            
+            // Kill the process immediately after getting the response
+            // to avoid the "Press any key to exit" prompt error
+            lambdaTest.kill();
+            
             resolve(result);
           } catch (e) {
             debug(`Failed to parse response: ${responseMatch[1]}`);
+            lambdaTest.kill();
             resolve(responseMatch[1]);
           }
         }
@@ -166,23 +198,24 @@ function createDotNetHandler(config) {
         debug(`${config.name} Lambda Test Tool process exited with code: ${code}`);
         
         if (!resultFound) {
-          if (code === 0) {
-            // Try to extract result from stdout
-            const responseMatch = stdout.match(/Response:\s*(\{[\s\S]*\})/);
-            if (responseMatch) {
-              try {
-                const result = JSON.parse(responseMatch[1]);
-                resolve(result);
-              } catch (e) {
-                reject(new Error(`Failed to parse Lambda response: ${responseMatch[1]}`));
-              }
-            } else {
-              reject(new Error(`No response found in Lambda output. Exit code: ${code}`));
+          // Try to extract result from stdout
+          const responseMatch = stdout.match(/Response:\s*(\{[\s\S]*\})/);
+          if (responseMatch) {
+            try {
+              const result = JSON.parse(responseMatch[1]);
+              resolve(result);
+            } catch (e) {
+              reject(new Error(`Failed to parse Lambda response: ${responseMatch[1]}`));
             }
+          } else if (code === 0) {
+            reject(new Error(`No response found in Lambda output. Exit code: ${code}`));
           } else {
+            // Exit code 254 is expected when Lambda Test Tool can't read console input
+            // This happens after successful execution with --no-ui
             reject(new Error(`Lambda execution failed with exit code ${code}. stderr: ${stderr}`));
           }
         }
+        // If result was already found and resolved, ignore the exit code
       });
       
       lambdaTest.on('error', (error) => {
@@ -216,20 +249,21 @@ async function createLambdaHandlers() {
 
 /**
  * Create AppSync datasources from Lambda handlers
+ * JavaScript interceptors run AFTER VTL request template and BEFORE VTL response template
  */
 function createDataSources(handlers) {
-  // Load default mapping functions
-  const defaultRequestFn = lambdaConfig.defaultRequestMapping 
-    ? loadMappingFunction(lambdaConfig.defaultRequestMapping) 
+  // Load default JavaScript interceptors
+  const defaultRequestInterceptor = lambdaConfig.defaultRequestMapping 
+    ? loadJavaScriptMapping(lambdaConfig.defaultRequestMapping) 
     : null;
-  const defaultResponseFn = lambdaConfig.defaultResponseMapping 
-    ? loadMappingFunction(lambdaConfig.defaultResponseMapping) 
+  const defaultResponseInterceptor = lambdaConfig.defaultResponseMapping 
+    ? loadJavaScriptMapping(lambdaConfig.defaultResponseMapping) 
     : null;
   
   return lambdaConfig.lambdas.map(lambda => {
     const originalHandler = handlers[lambda.name];
     
-    // Find resolver for this lambda to get mappings
+    // Find resolver for this lambda to get JS interceptors
     const resolver = lambdaConfig.resolvers.find(r => r.dataSourceName === lambda.name);
     
     if (!resolver) {
@@ -240,38 +274,38 @@ function createDataSources(handlers) {
       };
     }
     
-    // Load mapping functions (use resolver-specific or defaults)
-    const requestFn = resolver.requestMapping 
-      ? loadMappingFunction(resolver.requestMapping) 
-      : defaultRequestFn;
-    const responseFn = resolver.responseMapping 
-      ? loadMappingFunction(resolver.responseMapping) 
-      : defaultResponseFn;
+    // Load JavaScript interceptors (use resolver-specific or defaults)
+    // Note: VTL templates are handled by the simulator in the resolver layer
+    const requestInterceptor = resolver.requestMapping 
+      ? loadJavaScriptMapping(resolver.requestMapping) 
+      : defaultRequestInterceptor;
+    const responseInterceptor = resolver.responseMapping 
+      ? loadJavaScriptMapping(resolver.responseMapping) 
+      : defaultResponseInterceptor;
     
-    debug(`Mappings for ${lambda.name}:`);
+    debug(`JS Interceptors for ${lambda.name}:`);
     debug(`  Request: ${resolver.requestMapping || lambdaConfig.defaultRequestMapping || 'none'}`);
     debug(`  Response: ${resolver.responseMapping || lambdaConfig.defaultResponseMapping || 'none'}`);
     
-    // Wrap handler with mapping functions
-    const wrappedHandler = async (event) => {
-      debug(`Executing request mapping for ${lambda.name}`);
+    // Wrap handler with JavaScript interceptors
+    // Flow: VTL Request (simulator) → JS Request → Lambda → JS Response → VTL Response (simulator)
+    const wrappedHandler = async (payload) => {
+      debug(`Executing JS request interceptor for ${lambda.name}`);
+      debug(`Payload from VTL:`, payload);
       
-      // Apply request mapping
-      const mappedEvent = requestFn ? executeMapping(requestFn, event) : event;
-      
-      debug(`Mapped event:`, mappedEvent);
+      // Apply JavaScript request interceptor
+      const interceptedPayload = executeJSRequestInterceptor(requestInterceptor, payload);
+      debug(`After JS request interceptor:`, interceptedPayload);
       
       // Invoke original handler
-      const result = await originalHandler(mappedEvent);
-      
+      const result = await originalHandler(interceptedPayload);
       debug(`Lambda result:`, result);
       
-      // Apply response mapping
-      const mappedResult = responseFn ? executeMapping(responseFn, result) : result;
+      // Apply JavaScript response interceptor
+      const interceptedResult = executeJSResponseInterceptor(responseInterceptor, result, payload);
+      debug(`After JS response interceptor:`, interceptedResult);
       
-      debug(`Mapped result:`, mappedResult);
-      
-      return mappedResult;
+      return interceptedResult;
     };
     
     return {
@@ -284,19 +318,27 @@ function createDataSources(handlers) {
 
 /**
  * Create AppSync resolvers from configuration
+ * Uses default VTL templates that pass data through
+ * All logic is handled by JavaScript interceptors
  */
 function createResolvers() {
   return lambdaConfig.resolvers.map(resolver => {
     debug(`Creating resolver for ${resolver.fieldName}`);
     
-    // Simple pass-through template since mappings are handled in datasource
+    // Default VTL request template - simple pass-through
+    // Passes the entire context to the datasource
     const requestTemplate = `{
       "version": "2017-02-28",
       "operation": "Invoke",
       "payload": $util.toJson($context)
     }`;
     
+    // Default VTL response template - simple pass-through
+    // Returns the result from the datasource
     const responseTemplate = `$util.toJson($context.result)`;
+    
+    debug(`  Using default VTL templates (pass-through)`);
+    debug(`  Logic handled by JS interceptors`);
     
     return {
       kind: 'UNIT',

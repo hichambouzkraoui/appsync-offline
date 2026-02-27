@@ -1,357 +1,288 @@
 # Mapping Functions
 
-This directory contains JavaScript mapping functions that transform data between GraphQL and Lambda functions.
+This directory contains JavaScript interceptor functions that handle ALL business logic for GraphQL resolvers. 
 
-## Overview
+## Architecture
 
-Mapping functions allow you to:
-- Transform GraphQL context into Lambda event payload (request mapping)
-- Transform Lambda result into GraphQL response (response mapping)
-
-## File Structure
+The system uses a clean separation where VTL templates are simple pass-through defaults, and all logic is in JavaScript interceptors:
 
 ```
-mappings/
-├── default-request.js      # Default request mapping (passes context as-is)
-├── default-response.js     # Default response mapping (returns result as-is)
-├── js-response.js          # JavaScript Lambda response (extracts body)
-├── dotnet-response.js      # .NET Lambda response (extracts Body)
-├── greeting-request.js     # Greeting Lambda request (maps name argument)
-└── greeting-response.js    # Greeting Lambda response (extracts Message)
+GraphQL Request
+    ↓
+VTL Request Template (default pass-through)
+    ↓
+JS Request Interceptor (ALL validation & transformation logic)
+    ↓
+Lambda Handler
+    ↓
+JS Response Interceptor (ALL extraction & formatting logic)
+    ↓
+VTL Response Template (default pass-through)
+    ↓
+GraphQL Response
 ```
 
-## Request Mapping
+### Why This Architecture?
 
-Transforms GraphQL context into Lambda event.
+**VTL Templates (Default):**
+- Simple pass-through - no business logic
+- Handled automatically by amplify-appsync-simulator
+- No configuration needed
 
-**Function Signature:**
-```javascript
-/**
- * @param {Object} context - GraphQL context
- * @param {Object} context.arguments - GraphQL query arguments
- * @param {Object} context.source - Parent object (for nested resolvers)
- * @param {Object} context.info - Field metadata
- * @param {Object} context.identity - User identity information
- * @returns {Object} Lambda event payload
- */
-module.exports = function(context) {
-  // Transform context into Lambda event
-  return { /* Lambda event */ };
-};
-```
+**JavaScript Interceptors (Your Code):**
+- ALL validation logic
+- ALL transformation logic
+- Complex operations (loops, async, etc.)
+- Easy to test and debug
+- Full JavaScript/Node.js capabilities
 
-**Example - Pass full context:**
-```javascript
-// default-request.js
-module.exports = function(context) {
-  return context;
-};
-```
-
-**Example - Extract specific arguments:**
-```javascript
-// greeting-request.js
-module.exports = function(context) {
-  return {
-    Name: context.arguments.name
-  };
-};
-```
-
-**Example - Add metadata:**
-```javascript
-// user-request.js
-module.exports = function(context) {
-  return {
-    userId: context.arguments.id,
-    requestedBy: context.identity.sub,
-    timestamp: new Date().toISOString()
-  };
-};
-```
-
-## Response Mapping
-
-Transforms Lambda result into GraphQL response.
-
-**Function Signature:**
-```javascript
-/**
- * @param {*} result - Lambda function result
- * @returns {*} GraphQL field value
- */
-module.exports = function(result) {
-  // Transform Lambda result into GraphQL response
-  return result;
-};
-```
-
-**Example - Extract field:**
-```javascript
-// js-response.js
-module.exports = function(result) {
-  return result.body;
-};
-```
-
-**Example - Transform data:**
-```javascript
-// user-response.js
-module.exports = function(result) {
-  return {
-    id: result.UserId,
-    name: result.UserName,
-    email: result.Email.toLowerCase()
-  };
-};
-```
-
-**Example - Handle errors:**
-```javascript
-// safe-response.js
-module.exports = function(result) {
-  if (result.error) {
-    throw new Error(result.error);
-  }
-  return result.data;
-};
-```
-
-## Configuration
-
-### Global Defaults
-
-Set default mappings in `lambdas-config.json`:
-
-```json
-{
-  "defaultRequestMapping": "./mappings/default-request.js",
-  "defaultResponseMapping": "./mappings/default-response.js"
-}
-```
-
-### Resolver-Specific
-
-Override defaults per resolver:
+### Configuration
 
 ```json
 {
   "resolvers": [
     {
-      "fieldName": "greetPerson",
-      "dataSourceName": "GreetingLambda",
-      "requestMapping": "./mappings/greeting-request.js",
-      "responseMapping": "./mappings/greeting-response.js"
+      "typeName": "Query",
+      "fieldName": "myField",
+      "dataSourceName": "MyLambda",
+      "requestMapping": "./mappings/my-request.js",
+      "responseMapping": "./mappings/my-response.js"
     }
   ]
 }
 ```
 
-## Best Practices
+No VTL configuration needed - it's handled automatically!
 
-### 1. Keep Mappings Simple
+## JavaScript Interceptor Pattern
 
-```javascript
-// Good - Simple and clear
-module.exports = function(result) {
-  return result.body;
-};
-
-// Avoid - Complex logic
-module.exports = function(result) {
-  // Don't put business logic here
-  const processed = complexProcessing(result);
-  return processed;
-};
-```
-
-### 2. Document Your Mappings
+All interceptors export `request` and `response` functions:
 
 ```javascript
 /**
- * User response mapping
- * Transforms Lambda user object into GraphQL User type
- * 
- * @param {Object} result - Lambda result
- * @param {string} result.UserId - User ID
- * @param {string} result.UserName - User name
- * @returns {Object} GraphQL User object
+ * Request interceptor - handles ALL request logic
+ * - Validation
+ * - Transformation
+ * - Business rules
  */
-module.exports = function(result) {
-  return {
-    id: result.UserId,
-    name: result.UserName
-  };
-};
-```
-
-### 3. Handle Null/Undefined
-
-```javascript
-module.exports = function(result) {
-  if (!result) {
-    return null;
+function request(ctx) {
+  // Validate input
+  if (!ctx.arguments.name || ctx.arguments.name.trim().length === 0) {
+    throw new Error('Name required');
   }
-  return result.body;
-};
-```
-
-### 4. Use Descriptive Names
-
-```
-✅ user-request.js
-✅ order-response.js
-✅ payment-transform.js
-
-❌ mapping1.js
-❌ transform.js
-❌ handler.js
-```
-
-## Examples
-
-### Example 1: Simple Pass-Through
-
-```javascript
-// default-request.js
-module.exports = function(context) {
-  return context;
-};
-
-// default-response.js
-module.exports = function(result) {
-  return result;
-};
-```
-
-### Example 2: Extract Nested Field
-
-```javascript
-// nested-response.js
-module.exports = function(result) {
-  return result.data.items;
-};
-```
-
-### Example 3: Map Multiple Arguments
-
-```javascript
-// search-request.js
-module.exports = function(context) {
+  
+  // Transform for Lambda
   return {
-    query: context.arguments.query,
-    limit: context.arguments.limit || 10,
-    offset: context.arguments.offset || 0
+    operation: 'Invoke',
+    payload: {
+      name: ctx.arguments.name.trim()
+    }
   };
-};
+}
+
+/**
+ * Response interceptor - handles ALL response logic
+ * - Extract data
+ * - Transform format
+ * - Error handling
+ */
+function response(ctx) {
+  // Extract and transform
+  return ctx.result.data;
+}
+
+module.exports = { request, response };
 ```
 
-### Example 4: Transform Response Structure
+## Default VTL Templates
+
+The system automatically uses these default VTL templates (you don't configure them):
+
+**Request Template:**
+```vtl
+{
+  "version": "2017-02-28",
+  "operation": "Invoke",
+  "payload": $util.toJson($context)
+}
+```
+
+**Response Template:**
+```vtl
+$util.toJson($context.result)
+```
+
+These are simple pass-through templates. All logic goes in your JavaScript interceptors.
+
+## Context Object
+
+The `ctx` object contains:
+
+- `ctx.arguments` - GraphQL field arguments
+- `ctx.source` - Parent object (for nested resolvers)
+- `ctx.identity` - Caller identity information
+- `ctx.request` - HTTP request information
+- `ctx.info` - GraphQL query information
+- `ctx.stash` - Shared data between resolvers
+- `ctx.result` - Lambda result (available in response function)
+
+## Available Mappings
+
+### default-request.js / default-response.js
+Default mappings that pass the entire context to Lambda and return the result as-is.
+
+### js-response.js
+Response mapping for JavaScript Lambdas that extracts the `body` field from the Lambda response.
+
+### dotnet-response.js
+Response mapping for .NET Lambdas that extracts the `Body` field from the Lambda response.
+
+### greeting-request.js
+Request mapping with validation that checks if name is not empty and contains only alphabetic characters.
+
+### greeting-response.js
+Response mapping that extracts the `Message` field from the Lambda response.
+
+### bulk-greeting-request.js
+Request mapping with loop validation for multiple names. Demonstrates JavaScript's ability to validate arrays.
+
+### bulk-greeting-response.js
+Response mapping that extracts the `Greetings` array from the Lambda response.
+
+## Creating Custom Mappings
+
+### JavaScript Mapping
+
+1. Create a new file (e.g., `my-mapping.js`)
+2. Export `request` and `response` functions
+3. Reference it in `lambdas-config.json`
+
+Example:
 
 ```javascript
-// user-list-response.js
-module.exports = function(result) {
-  return {
-    users: result.Items.map(item => ({
-      id: item.UserId,
-      name: item.UserName,
-      email: item.Email
-    })),
-    total: result.Count,
-    hasMore: result.LastEvaluatedKey !== undefined
-  };
-};
-```
-
-### Example 5: Add Context to Request
-
-```javascript
-// authenticated-request.js
-module.exports = function(context) {
-  return {
-    ...context.arguments,
-    userId: context.identity.sub,
-    roles: context.identity.claims.roles
-  };
-};
-```
-
-## Debugging
-
-Enable debug mode to see mapping execution:
-
-```bash
-DEBUG=true npm start
-```
-
-Output:
-```
-[DEBUG] Executing request mapping for GreetingLambda
-[DEBUG] Mapped event: { Name: 'John' }
-[DEBUG] Lambda result: { StatusCode: 200, Message: 'Welcome JOHN!' }
-[DEBUG] Mapped result: Welcome JOHN!
-```
-
-## Testing
-
-Test mapping functions independently:
-
-```javascript
-// test-mapping.js
-const greetingRequest = require('./mappings/greeting-request');
-
-const context = {
-  arguments: { name: 'Alice' }
-};
-
-const result = greetingRequest(context);
-console.log(result); // { Name: 'Alice' }
-```
-
-## Common Patterns
-
-### Pattern 1: Identity Injection
-
-```javascript
-module.exports = function(context) {
-  return {
-    ...context.arguments,
-    requestedBy: context.identity.sub
-  };
-};
-```
-
-### Pattern 2: Field Renaming
-
-```javascript
-module.exports = function(result) {
-  return {
-    id: result.ID,
-    name: result.Name,
-    createdAt: result.CreatedDate
-  };
-};
-```
-
-### Pattern 3: Error Handling
-
-```javascript
-module.exports = function(result) {
-  if (result.StatusCode !== 200) {
-    throw new Error(result.ErrorMessage);
+function request(ctx) {
+  // Validation
+  if (!ctx.arguments.id) {
+    throw new Error('ID is required');
   }
-  return result.Data;
-};
-```
-
-### Pattern 4: Default Values
-
-```javascript
-module.exports = function(context) {
+  
   return {
-    query: context.arguments.query,
-    limit: context.arguments.limit || 10,
-    sortBy: context.arguments.sortBy || 'createdAt'
+    operation: 'Invoke',
+    payload: { id: ctx.arguments.id }
   };
-};
+}
+
+function response(ctx) {
+  return ctx.result.data;
+}
+
+module.exports = { request, response };
 ```
+
+## Validation Patterns
+
+### Check for empty/null values
+```javascript
+if (!value || value.trim().length === 0) {
+  throw new Error('Value cannot be empty');
+}
+```
+
+### Pattern matching (regex)
+```javascript
+if (!/^[a-zA-Z]+$/.test(value)) {
+  throw new Error('Value must contain only letters');
+}
+```
+
+### Array validation with loops
+```javascript
+for (let i = 0; i < items.length; i++) {
+  if (!items[i].name) {
+    throw new Error(`Item ${i} has empty name`);
+  }
+}
+```
+
+## Request Mapping Examples
+
+### Pass specific arguments
+```javascript
+function request(ctx) {
+  return {
+    operation: 'Invoke',
+    payload: {
+      userId: ctx.arguments.id,
+      action: 'GET'
+    }
+  };
+}
+```
+
+### Include parent data
+```javascript
+function request(ctx) {
+  return {
+    operation: 'Invoke',
+    payload: {
+      parentId: ctx.source.id,
+      ...ctx.arguments
+    }
+  };
+}
+```
+
+### Validate array with loop
+```javascript
+function request(ctx) {
+  const items = ctx.arguments.items;
+  
+  for (let i = 0; i < items.length; i++) {
+    if (!items[i].name || items[i].name.trim().length === 0) {
+      throw new Error(`Item ${i} has empty name`);
+    }
+  }
+  
+  return {
+    operation: 'Invoke',
+    payload: { items }
+  };
+}
+```
+
+## Response Mapping Examples
+
+### Extract nested field
+```javascript
+function response(ctx) {
+  return ctx.result.data.items;
+}
+```
+
+### Handle errors
+```javascript
+function response(ctx) {
+  if (ctx.result.errorMessage) {
+    throw new Error(ctx.result.errorMessage);
+  }
+  return ctx.result.body;
+}
+```
+
+### Transform response
+```javascript
+function response(ctx) {
+  return {
+    id: ctx.result.Id,
+    name: ctx.result.Name,
+    createdAt: ctx.result.CreatedTimestamp
+  };
+}
+```
+
+## References
+
+- [AWS AppSync JavaScript Resolver Reference](https://docs.aws.amazon.com/appsync/latest/devguide/resolver-reference-js-version.html)
+- [AWS AppSync VTL Reference](https://docs.aws.amazon.com/appsync/latest/devguide/resolver-mapping-template-reference.html)
+- [AWS AppSync Resolver Util Reference](https://docs.aws.amazon.com/appsync/latest/devguide/resolver-util-reference.html)
+- [@aws-appsync/utils Documentation](https://www.npmjs.com/package/@aws-appsync/utils)

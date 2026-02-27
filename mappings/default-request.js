@@ -1,11 +1,29 @@
 /**
- * Default request mapping
+ * Default request mapping using @aws-appsync/utils
  * Transforms GraphQL context into Lambda event
  * 
- * @param {Object} context - GraphQL context containing arguments, info, source, etc.
- * @returns {Object} Lambda event payload
+ * This follows the AWS AppSync JavaScript resolver pattern
+ * https://docs.aws.amazon.com/appsync/latest/devguide/resolver-reference-js-version.html
  */
-module.exports = function(context) {
-  // Pass the entire context to the Lambda
-  return context;
-};
+const { util } = require('@aws-appsync/utils');
+
+/**
+ * @param {import('@aws-appsync/utils').Context} ctx - The context object
+ * @returns {import('@aws-appsync/utils').LambdaRequest} Lambda request
+ */
+function request(ctx) {
+  return {
+    operation: 'Invoke',
+    payload: ctx
+  };
+}
+
+/**
+ * @param {import('@aws-appsync/utils').Context} ctx - The context object
+ * @returns {*} Response to pass to Lambda
+ */
+function response(ctx) {
+  return ctx.result;
+}
+
+module.exports = { request, response };

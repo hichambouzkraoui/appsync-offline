@@ -379,6 +379,7 @@ The simulator validates the configuration on startup:
 
 ## See Also
 
-- [LAMBDAS.md](LAMBDAS.md) - Lambda function documentation
 - [README.md](README.md) - Project overview
+- [ENVIRONMENT-VARIABLES.md](ENVIRONMENT-VARIABLES.md) - Environment variables guide
+- [DEFAULT-MAPPINGS.md](DEFAULT-MAPPINGS.md) - Default mappings guide
 - [DEBUGGING.md](DEBUGGING.md) - Debugging guide

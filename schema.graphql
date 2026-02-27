@@ -2,6 +2,7 @@ type Query {
   helloJS: String
   helloDotNet: String
   greetPerson(name: String!): String
+  greetPeople(names: [String!]!): [String!]!
 }
 
 schema {

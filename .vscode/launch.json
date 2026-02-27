@@ -14,14 +14,6 @@
       }
     },
     {
-      "type": "node",
-      "request": "launch",
-      "name": "Debug JavaScript Lambda",
-      "skipFiles": ["<node_internals>/**"],
-      "program": "${workspaceFolder}/lambdas/hello-js/test-handler.js",
-      "console": "integratedTerminal"
-    },
-    {
       "name": "Debug .NET Lambda",
       "type": "coreclr",
       "request": "launch",

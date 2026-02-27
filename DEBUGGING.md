@@ -5,7 +5,6 @@ This guide explains how to debug the AppSync simulator and Lambda functions.
 ## Table of Contents
 
 - [Debugging the AppSync Simulator](#debugging-the-appsync-simulator)
-- [Debugging JavaScript Lambda](#debugging-javascript-lambda)
 - [Debugging .NET Lambda](#debugging-net-lambda)
 - [Debug Scripts](#debug-scripts)
 - [VS Code Debug Configurations](#vs-code-debug-configurations)
@@ -52,40 +51,6 @@ Then open Chrome and navigate to `chrome://inspect` to attach the debugger.
 1. Start the simulator normally: `npm start`
 2. In VS Code, select "Attach to AppSync Simulator" from the debug panel
 3. The debugger will attach to the running process on port 9229
-
-## Debugging JavaScript Lambda
-
-### Standalone Testing
-
-Test the JavaScript Lambda without the simulator:
-
-```bash
-npm run test:js-lambda
-```
-
-This runs the Lambda with a sample event and shows the response.
-
-### Debug with VS Code
-
-1. Open `lambdas/hello-js/index.js`
-2. Set breakpoints in the handler function
-3. Select "Debug JavaScript Lambda" from the debug panel
-4. Press F5 to start debugging
-
-### Debug During Simulator Execution
-
-1. Start the simulator in debug mode: `npm run start:debug`
-2. Set breakpoints in `lambdas/hello-js/index.js`
-3. Make a GraphQL request to trigger the Lambda
-4. The debugger will pause at your breakpoints
-
-### Enable Lambda Debug Logging
-
-The JavaScript Lambda respects the `DEBUG` environment variable:
-
-```bash
-DEBUG=true npm start
-```
 
 ## Debugging .NET Lambda
 
@@ -160,14 +125,14 @@ npm run start:inspect-brk
 # Start with Node.js inspector (don't wait)
 npm run start:inspect
 
-# Build .NET Lambda
+# Build .NET Lambdas
 npm run build:dotnet
+npm run build:greeting
+npm run build:all
 
-# Test JavaScript Lambda standalone
-npm run test:js-lambda
-
-# Test .NET Lambda with Test Tool
+# Test .NET Lambdas with Test Tool
 npm run test:dotnet-lambda
+npm run test:greeting-lambda
 ```
 
 ## VS Code Debug Configurations
@@ -177,14 +142,14 @@ The project includes several debug configurations in `.vscode/launch.json`:
 ### 1. Debug AppSync Simulator
 Starts the simulator with the debugger attached. Use this to debug the main server code.
 
-### 2. Debug JavaScript Lambda
-Runs the JavaScript Lambda test harness with the debugger. Use this to debug the Lambda handler in isolation.
-
-### 3. Debug .NET Lambda
+### 2. Debug .NET Lambda
 Runs the .NET Lambda directly with the debugger. Use this for basic .NET debugging.
 
-### 4. Debug .NET Lambda with Test Tool
+### 3. Debug .NET Lambda with Test Tool
 Runs the Lambda Test Tool with the debugger attached. Use this to debug the Lambda in a realistic runtime environment.
+
+### 4. Debug Greeting Lambda with Test Tool
+Runs the Greeting Lambda Test Tool with the debugger attached.
 
 ### 5. Attach to AppSync Simulator
 Attaches to an already running simulator process. Use this to debug a running server without restarting.
@@ -203,7 +168,10 @@ Starts the AppSync Simulator with debugging enabled. Use this as the main debug 
 
 2. **Make a test request**:
    ```bash
-   ./test-queries.sh
+   curl -X POST http://localhost:20002/graphql \
+     -H "Content-Type: application/json" \
+     -H "x-api-key: da2-fakeApiId123456" \
+     -d '{"query":"{ helloJS helloDotNet greetPerson(name: \"World\") }"}'
    ```
 
 3. **Review logs** to identify issues
@@ -218,20 +186,15 @@ Starts the AppSync Simulator with debugging enabled. Use this as the main debug 
 
 1. **Test Lambda standalone** first:
    ```bash
-   npm run test:js-lambda
    npm run test:dotnet-lambda
+   npm run test:greeting-lambda
    ```
 
 2. **If Lambda works standalone**, debug the simulator integration
 
 3. **If Lambda fails standalone**, debug the Lambda handler directly
 
-### Common Issues
-
-#### JavaScript Lambda not responding
-- Check if the handler is exported correctly
-- Verify the event structure matches expectations
-- Enable debug logging to see the event payload
+#### Common Issues
 
 #### .NET Lambda not responding
 - Ensure the Lambda is built: `npm run build:dotnet`

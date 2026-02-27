@@ -1,8 +1,27 @@
+# Node.js
 node_modules/
-bin/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# .NET build artifacts
 obj/
-*.dll
+bin/Debug/
+bin/Release/
 *.pdb
-package-lock.json
+
+# Temporary files
 .temp-event.json
 test-event.json
+*.log
+
+# IDE
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db

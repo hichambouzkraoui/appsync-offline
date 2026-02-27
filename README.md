@@ -11,13 +11,19 @@ This project demonstrates using [amplify-appsync-simulator](https://github.com/a
 
 ## 🚀 Quick Start
 
-See [QUICK-START.md](QUICK-START.md) for a 3-step guide to get running.
-
 **TL;DR:**
 ```bash
 npm install
 npm run build:all  # ⚠️ IMPORTANT: Build .NET Lambdas first!
 npm start
+```
+
+Then test with:
+```bash
+curl -X POST http://localhost:20002/graphql \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: da2-fakeApiId123456" \
+  -d '{"query":"{ helloJS helloDotNet greetPerson(name: \"World\") }"}'
 ```
 
 ## Prerequisites
@@ -48,24 +54,27 @@ dotnet tool update -g Amazon.Lambda.TestTool-8.0
 ├── package.json                # Node.js dependencies
 ├── lambdas/
 │   ├── hello-js/
-│   │   ├── index.js           # JavaScript Lambda function
-│   │   └── test-handler.js    # Test harness for JS Lambda
+│   │   └── index.js           # JavaScript Lambda function
 │   ├── hello-dotnet/
 │   │   ├── Function.cs         # .NET Lambda function
 │   │   ├── HelloDotNet.csproj  # .NET project file
 │   │   └── aws-lambda-tools-defaults.json
 │   └── greeting-dotnet/
 │       ├── Function.cs         # .NET Greeting Lambda function
+│       ├── FunctionBulk.cs     # .NET Bulk Greeting Lambda function
 │       ├── GreetingLambda.csproj  # .NET project file
 │       └── aws-lambda-tools-defaults.json
+├── mappings/
+│   ├── *.js                   # JavaScript request/response interceptors
+│   └── README.md              # Mapping architecture documentation
 ├── .vscode/
 │   ├── launch.json            # VS Code debug configurations
 │   └── tasks.json             # VS Code build tasks
 ├── README.md
 ├── CONFIGURATION.md           # Configuration guide
-├── LAMBDAS.md                 # Lambda functions documentation
-├── DEBUGGING.md               # Comprehensive debugging guide
-└── DEBUG-QUICK-START.md       # Quick debugging reference
+├── ENVIRONMENT-VARIABLES.md   # Environment variables guide
+├── DEFAULT-MAPPINGS.md        # Default mappings guide
+└── DEBUGGING.md               # Comprehensive debugging guide
 ```
 
 ## Setup
@@ -95,10 +104,14 @@ This compiles the .NET Lambdas into executables that will be invoked by the simu
 
 ### 3. Test Lambdas Standalone (Optional)
 
-You can test both Lambdas independently before running the simulator:
+You can test the .NET Lambdas independently before running the simulator:
 
 ```bash
-./test-lambdas.sh
+# Test hello-dotnet Lambda
+npm run test:dotnet-lambda
+
+# Test greeting-dotnet Lambda
+npm run test:greeting-lambda
 ```
 
 ## Run the Simulator
@@ -141,10 +154,12 @@ curl -X POST http://localhost:20002/graphql \
   -d '{"query":"{ helloJS helloDotNet }"}'
 ```
 
-### Using the test script
+### Using the test scripts
 
 ```bash
-./test-queries.sh
+# Test .NET Lambdas with Lambda Test Tool
+npm run test:dotnet-lambda
+npm run test:greeting-lambda
 ```
 
 ### Using GraphQL Playground or Postman
@@ -229,8 +244,10 @@ See [CONFIGURATION.md](CONFIGURATION.md) for detailed instructions.
 ## References
 
 - [Configuration Guide](CONFIGURATION.md) - How to add and configure Lambda functions
-- [Lambda Functions Documentation](LAMBDAS.md) - Detailed information about all Lambda functions
+- [Environment Variables Guide](ENVIRONMENT-VARIABLES.md) - Global and per-lambda environment configuration
+- [Default Mappings Guide](DEFAULT-MAPPINGS.md) - Global default request/response mappings
 - [Debugging Guide](DEBUGGING.md) - Comprehensive guide for debugging the simulator and Lambda functions
+- [Mapping Architecture](mappings/README.md) - JavaScript interceptor pipeline documentation
 - [amplify-appsync-simulator on GitHub](https://github.com/aws-amplify/amplify-cli/tree/dev/packages/amplify-appsync-simulator)
 - [AWS AppSync Documentation](https://docs.aws.amazon.com/appsync/)
 - [AWS Lambda Test Tool](https://github.com/aws/aws-lambda-dotnet/tree/master/Tools/LambdaTestTool)
@@ -243,4 +260,33 @@ See [DEBUGGING.md](DEBUGGING.md) for a comprehensive guide on debugging the simu
 - Standalone Lambda testing
 - Troubleshooting tips
 
-Quick start: [DEBUG-QUICK-START.md](DEBUG-QUICK-START.md)
+## Troubleshooting
+
+### .NET Lambda returns null or errors
+
+**Problem:** GraphQL query returns `{"data": {"helloDotNet": null}, "errors": [{}]}`
+
+**Solution:** The .NET Lambdas need to be compiled before running. Build them with:
+```bash
+npm run build:all
+```
+
+The Lambda Test Tool requires the compiled DLL files in `lambdas/*/bin/Debug/net8.0/` to execute the Lambda functions.
+
+### Port already in use
+
+**Problem:** Error `EADDRINUSE: address already in use :::20002`
+
+**Solution:** Kill the existing process:
+```bash
+lsof -i :20002 | grep LISTEN | awk '{print $2}' | xargs kill -9
+```
+
+### Lambda Test Tool not found
+
+**Problem:** Error about `dotnet-lambda-test-tool-8.0` not found
+
+**Solution:** Install the AWS Lambda Test Tool:
+```bash
+dotnet tool install -g Amazon.Lambda.TestTool-8.0
+```

@@ -42,6 +42,18 @@
         "LAMBDA_NAME": "GreetingDotNetLambda",
         "GREETING_PREFIX": "Welcome"
       }
+    },
+    {
+      "name": "BulkGreetingDotNetLambda",
+      "type": "dotnet",
+      "projectPath": "./lambdas/greeting-dotnet",
+      "port": 5102,
+      "functionHandler": "GreetingLambda::GreetingLambda.BulkFunction::FunctionHandler",
+      "showWindow": false,
+      "description": ".NET Lambda that greets multiple people",
+      "environment": {
+        "LAMBDA_NAME": "BulkGreetingDotNetLambda"
+      }
     }
   ],
   "resolvers": [
@@ -63,6 +75,13 @@
       "dataSourceName": "GreetingDotNetLambda",
       "requestMapping": "./mappings/greeting-request.js",
       "responseMapping": "./mappings/greeting-response.js"
+    },
+    {
+      "typeName": "Query",
+      "fieldName": "greetPeople",
+      "dataSourceName": "BulkGreetingDotNetLambda",
+      "requestMapping": "./mappings/bulk-greeting-request.js",
+      "responseMapping": "./mappings/bulk-greeting-response.js"
     }
   ]
 }

@@ -11,11 +11,13 @@
     "build:dotnet": "dotnet build lambdas/hello-dotnet/HelloDotNet.csproj",
     "build:greeting": "dotnet build lambdas/greeting-dotnet/GreetingLambda.csproj",
     "build:all": "npm run build:dotnet && npm run build:greeting",
-    "test:js-lambda": "node lambdas/hello-js/test-handler.js",
+    "clean:dotnet": "dotnet clean lambdas/hello-dotnet/HelloDotNet.csproj && dotnet clean lambdas/greeting-dotnet/GreetingLambda.csproj",
+    "clean": "npm run clean:dotnet && rm -rf node_modules package-lock.json",
     "test:dotnet-lambda": "dotnet-lambda-test-tool-8.0 --path lambdas/hello-dotnet",
     "test:greeting-lambda": "dotnet-lambda-test-tool-8.0 --path lambdas/greeting-dotnet"
   },
   "dependencies": {
+    "@aws-appsync/utils": "^2.1.1",
     "amplify-appsync-simulator": "^2.4.1"
   }
 }
